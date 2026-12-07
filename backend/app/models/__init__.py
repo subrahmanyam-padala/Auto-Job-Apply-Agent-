@@ -1,0 +1,33 @@
+from backend.app.models.candidate import (
+    CandidateEvidence,
+    CandidateProfile,
+    Certification,
+    Education,
+    EvidenceSourceType,
+    Experience,
+    ExperienceType,
+    JobPreference,
+    Project,
+    Resume,
+    ResumeVersion,
+    Skill,
+    SkillVerificationStatus,
+    User,
+)
+
+__all__ = [
+    "User",
+    "CandidateProfile",
+    "Resume",
+    "ResumeVersion",
+    "Skill",
+    "SkillVerificationStatus",
+    "Education",
+    "Experience",
+    "ExperienceType",
+    "Project",
+    "Certification",
+    "CandidateEvidence",
+    "EvidenceSourceType",
+    "JobPreference",
+]

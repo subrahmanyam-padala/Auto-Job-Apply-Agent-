@@ -1,0 +1,47 @@
+from abc import ABC, abstractmethod
+from google import genai
+from google.genai import types
+
+from backend.app.core.config import get_settings
+from backend.app.schemas.extraction import ExtractedResumeData
+
+EXTRACTION_SYSTEM_PROMPT = """You are a precise resume information extractor.
+Extract ONLY information explicitly present in the provided resume text.
+Rules:
+1. NEVER invent, guess, or fabricate skills, dates, companies, degrees, metrics, or achievements.
+2. If a field is not present in the resume, set it to null or an empty list.
+3. For every extracted item, include a short verbatim `evidence_excerpt` from the resume text where possible.
+4. Distinguish internships from full-time/part-time employment accurately.
+5. For skills, use `proficiency_hint` = "verified" only if backed by work/project usage, "foundational" if listed under coursework/basics, or "unconfirmed" if only listed in a bare keyword list.
+"""
+
+
+class ResumeExtractor(ABC):
+    @abstractmethod
+    def extract(self, resume_text: str) -> ExtractedResumeData:
+        """Extract structured candidate data from raw resume text."""
+
+
+class GeminiResumeExtractor(ResumeExtractor):
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        settings = get_settings()
+        self.api_key = api_key or settings.GEMINI_API_KEY
+        self.model = model or settings.GEMINI_MODEL
+        if not self.api_key:
+            raise ValueError("GEMINI_API_KEY is not configured.")
+        self.client = genai.Client(api_key=self.api_key)
+
+    def extract(self, resume_text: str) -> ExtractedResumeData:
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=f"Extract structured resume data from the following resume:\n\n{resume_text}",
+            config=types.GenerateContentConfig(
+                system_instruction=EXTRACTION_SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_schema=ExtractedResumeData,
+                temperature=0.0,
+            ),
+        )
+        if not response.text:
+            raise ValueError("Gemini returned an empty response during resume extraction.")
+        return ExtractedResumeData.model_validate_json(response.text)

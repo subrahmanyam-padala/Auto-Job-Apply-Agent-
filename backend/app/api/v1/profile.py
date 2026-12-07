@@ -1,0 +1,263 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from backend.app.api.deps import get_current_user
+from backend.app.db.session import get_db
+from backend.app.models.candidate import (
+    CandidateEvidence,
+    CandidateProfile,
+    Certification,
+    Education,
+    EvidenceSourceType,
+    Experience,
+    JobPreference,
+    Project,
+    Skill,
+    User,
+)
+from backend.app.schemas.candidate import (
+    CandidateProfileRead,
+    CandidateProfileUpdate,
+    CertificationCreate,
+    CertificationRead,
+    EducationCreate,
+    EducationRead,
+    ExperienceCreate,
+    ExperienceRead,
+    JobPreferenceRead,
+    JobPreferenceUpdate,
+    ProjectCreate,
+    ProjectRead,
+    SkillCreate,
+    SkillRead,
+    SkillUpdate,
+)
+
+router = APIRouter(prefix="/profile", tags=["profile"])
+
+
+def _get_or_create_profile(db: Session, user: User) -> CandidateProfile:
+    profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == user.id).first()
+    if not profile:
+        profile = CandidateProfile(user_id=user.id)
+        db.add(profile)
+        db.flush()
+    return profile
+
+
+@router.get("", response_model=CandidateProfileRead)
+def get_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CandidateProfile:
+    return _get_or_create_profile(db, current_user)
+
+
+@router.patch("", response_model=CandidateProfileRead)
+def update_profile(
+    payload: CandidateProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CandidateProfile:
+    profile = _get_or_create_profile(db, current_user)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(profile, field, value)
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
+@router.put("/preferences", response_model=JobPreferenceRead)
+def update_preferences(
+    payload: JobPreferenceUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JobPreference:
+    profile = _get_or_create_profile(db, current_user)
+    prefs = profile.job_preferences
+    if not prefs:
+        prefs = JobPreference(profile_id=profile.id)
+        db.add(prefs)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(prefs, field, value)
+    db.commit()
+    db.refresh(prefs)
+    return prefs
+
+
+@router.post("/skills", response_model=SkillRead, status_code=status.HTTP_201_CREATED)
+def add_skill(
+    payload: SkillCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Skill:
+    profile = _get_or_create_profile(db, current_user)
+    existing = (
+        db.query(Skill)
+        .filter(Skill.profile_id == profile.id, Skill.name.ilike(payload.name))
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Skill already exists.")
+    skill = Skill(profile_id=profile.id, **payload.model_dump())
+    db.add(skill)
+    db.add(
+        CandidateEvidence(
+            profile_id=profile.id,
+            claim_type="skill",
+            claim_text=payload.name,
+            source_type=EvidenceSourceType.CANDIDATE_CONFIRMED,
+            source_section="manual_entry",
+        )
+    )
+    db.commit()
+    db.refresh(skill)
+    return skill
+
+
+@router.patch("/skills/{skill_id}", response_model=SkillRead)
+def update_skill(
+    skill_id: str,
+    payload: SkillUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Skill:
+    profile = _get_or_create_profile(db, current_user)
+    skill = db.query(Skill).filter(Skill.id == skill_id, Skill.profile_id == profile.id).first()
+    if not skill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found.")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(skill, field, value)
+    db.commit()
+    db.refresh(skill)
+    return skill
+
+
+@router.delete("/skills/{skill_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_skill(
+    skill_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    profile = _get_or_create_profile(db, current_user)
+    skill = db.query(Skill).filter(Skill.id == skill_id, Skill.profile_id == profile.id).first()
+    if not skill:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found.")
+    db.delete(skill)
+    db.commit()
+
+
+@router.post("/education", response_model=EducationRead, status_code=status.HTTP_201_CREATED)
+def add_education(
+    payload: EducationCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Education:
+    profile = _get_or_create_profile(db, current_user)
+    edu = Education(profile_id=profile.id, **payload.model_dump())
+    db.add(edu)
+    db.commit()
+    db.refresh(edu)
+    return edu
+
+
+@router.delete("/education/{edu_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_education(
+    edu_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    profile = _get_or_create_profile(db, current_user)
+    edu = db.query(Education).filter(Education.id == edu_id, Education.profile_id == profile.id).first()
+    if not edu:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Education not found.")
+    db.delete(edu)
+    db.commit()
+
+
+@router.post("/experience", response_model=ExperienceRead, status_code=status.HTTP_201_CREATED)
+def add_experience(
+    payload: ExperienceCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Experience:
+    profile = _get_or_create_profile(db, current_user)
+    exp = Experience(profile_id=profile.id, **payload.model_dump())
+    db.add(exp)
+    db.commit()
+    db.refresh(exp)
+    return exp
+
+
+@router.delete("/experience/{exp_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_experience(
+    exp_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    profile = _get_or_create_profile(db, current_user)
+    exp = db.query(Experience).filter(Experience.id == exp_id, Experience.profile_id == profile.id).first()
+    if not exp:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Experience not found.")
+    db.delete(exp)
+    db.commit()
+
+
+@router.post("/projects", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
+def add_project(
+    payload: ProjectCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Project:
+    profile = _get_or_create_profile(db, current_user)
+    proj = Project(profile_id=profile.id, **payload.model_dump())
+    db.add(proj)
+    db.commit()
+    db.refresh(proj)
+    return proj
+
+
+@router.delete("/projects/{proj_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    proj_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    profile = _get_or_create_profile(db, current_user)
+    proj = db.query(Project).filter(Project.id == proj_id, Project.profile_id == profile.id).first()
+    if not proj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    db.delete(proj)
+    db.commit()
+
+
+@router.post("/certifications", response_model=CertificationRead, status_code=status.HTTP_201_CREATED)
+def add_certification(
+    payload: CertificationCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Certification:
+    profile = _get_or_create_profile(db, current_user)
+    cert = Certification(profile_id=profile.id, **payload.model_dump())
+    db.add(cert)
+    db.commit()
+    db.refresh(cert)
+    return cert
+
+
+@router.delete("/certifications/{cert_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_certification(
+    cert_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    profile = _get_or_create_profile(db, current_user)
+    cert = (
+        db.query(Certification)
+        .filter(Certification.id == cert_id, Certification.profile_id == profile.id)
+        .first()
+    )
+    if not cert:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certification not found.")
+    db.delete(cert)
+    db.commit()
