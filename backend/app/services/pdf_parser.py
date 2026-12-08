@@ -1,5 +1,5 @@
 import hashlib
-import fitz  # PyMuPDF
+import pymupdf
 
 
 def compute_file_hash(content: bytes) -> str:
@@ -13,7 +13,7 @@ def extract_text_from_pdf(content: bytes) -> str:
         raise ValueError("Uploaded PDF file is empty.")
 
     try:
-        doc = fitz.open(stream=content, filetype="pdf")
+        doc = pymupdf.open(stream=content, filetype="pdf")
     except Exception as exc:
         raise ValueError(f"Invalid PDF file: {exc}") from exc
 

@@ -1,8 +1,7 @@
-import tempfile
 from collections.abc import Generator
 from pathlib import Path
 
-import fitz
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -97,7 +96,7 @@ class MockEmbeddingService(EmbeddingService):
 
 
 def make_pdf_bytes(text: str) -> bytes:
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), text)
     pdf_bytes = doc.tobytes()
