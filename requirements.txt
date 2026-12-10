@@ -14,3 +14,4 @@ pymupdf>=1.24.14
 google-genai>=1.0.0
 pytest>=8.3.0
 httpx>=0.27.2
+APScheduler>=3.11,<4

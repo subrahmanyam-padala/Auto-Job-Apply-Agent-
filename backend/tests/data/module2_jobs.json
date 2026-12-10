@@ -1,0 +1,38 @@
+{
+  "as_of": "2026-12-10",
+  "candidate": {
+    "degree": "B.Tech",
+    "field_of_study": "Computer Science",
+    "graduation_year": 2024,
+    "verified_skills": ["Python", "Postgres"],
+    "foundational_skills": ["Docker"],
+    "locations": ["Bengaluru", "Remote"],
+    "work_authorization": "Authorized in India; not authorized in US",
+    "experience": [
+      ["employment", "2023-01-01", "2023-12-31"],
+      ["employment", "2023-07-01", "2024-06-30"],
+      ["internship", "2022-01-01", "2022-12-31"]
+    ]
+  },
+  "jobs": [
+    {"title": "Python Engineer", "requirements": {"required_skills": ["Python", "PostgreSQL"], "preferred_skills": ["Docker", "Redis"]}, "expected": "eligible", "missing_preferred": ["Docker", "Redis"]},
+    {"title": "Go Engineer", "requirements": {"required_skills": ["Go"]}, "expected": "ineligible", "missing_mandatory": ["Go"]},
+    {"title": "Container Engineer", "requirements": {"required_skills": ["Docker"]}, "expected": "uncertain", "unconfirmed_mandatory": ["Docker"]},
+    {"title": "Bachelor's Graduate Program", "requirements": {"minimum_degree": "bachelor", "fields_of_study": ["Computer Science"], "graduation_year_min": 2023, "graduation_year_max": 2024}, "expected": "eligible"},
+    {"title": "Master's Research Engineer", "requirements": {"minimum_degree": "master"}, "expected": "ineligible"},
+    {"title": "Physics Software Engineer", "requirements": {"minimum_degree": "bachelor", "fields_of_study": ["Physics"]}, "expected": "ineligible"},
+    {"title": "2025 Graduate Program", "requirements": {"graduation_year_min": 2025}, "expected": "ineligible"},
+    {"title": "Junior Platform Engineer", "requirements": {"minimum_experience_years": 1.5}, "expected": "eligible"},
+    {"title": "Platform Engineer", "requirements": {"minimum_experience_years": 2}, "expected": "ineligible"},
+    {"title": "Early Career Engineer", "requirements": {"minimum_experience_years": 2, "experience_scope": "including_internships"}, "expected": "eligible"},
+    {"title": "Bengaluru Hybrid Engineer", "location": "Bengaluru, India", "workplace": "hybrid", "requirements": {}, "expected": "eligible"},
+    {"title": "Pune On-Site Engineer", "location": "Pune, India", "workplace": "on_site", "requirements": {}, "expected": "ineligible"},
+    {"title": "Remote Engineer", "workplace": "remote", "requirements": {}, "expected": "eligible"},
+    {"title": "Engineer With Unspecified Location", "requirements": {}, "expected": "uncertain"},
+    {"title": "India Work Authorization", "requirements": {"work_authorization": "IN"}, "expected": "eligible"},
+    {"title": "US Work Authorization", "requirements": {"work_authorization": "United States"}, "expected": "ineligible"},
+    {"title": "Canadian Work Authorization", "requirements": {"work_authorization": "Canada"}, "expected": "uncertain"},
+    {"title": "Unreviewed Posting", "requirements": {"review_required": true, "required_skills": ["Python"]}, "expected": "uncertain"},
+    {"title": "Closed Python Vacancy", "expires_on": "2026-12-09", "requirements": {"required_skills": ["Python"]}, "expected": "ineligible"}
+  ]
+}

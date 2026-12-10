@@ -1,5 +1,8 @@
 from functools import lru_cache
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.app.schemas.jobs import JobBoard
 
 
 class Settings(BaseSettings):
@@ -15,8 +18,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@localhost:5432/job_agent"
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
-    GEMINI_EMBEDDING_MODEL: str = "text-embedding-004"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+
+    JOB_DISCOVERY_BOARDS: list[JobBoard] = Field(default_factory=list)
+    JOB_DISCOVERY_ENABLED: bool = False
+    JOB_DISCOVERY_INTERVAL_MINUTES: int = Field(default=60, ge=15)
 
     UPLOAD_DIR: str = "uploads/resumes"
     MAX_RESUME_SIZE_MB: int = 10
@@ -26,6 +33,13 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("JOB_DISCOVERY_BOARDS")
+    @classmethod
+    def unique_job_boards(cls, boards: list[JobBoard]) -> list[JobBoard]:
+        if len({board.key for board in boards}) != len(boards):
+            raise ValueError("Job discovery boards must be unique.")
+        return boards
 
 
 @lru_cache

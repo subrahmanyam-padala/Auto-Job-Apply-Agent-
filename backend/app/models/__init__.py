@@ -14,6 +14,7 @@ from backend.app.models.candidate import (
     SkillVerificationStatus,
     User,
 )
+from backend.app.models.jobs import CandidateMatchEmbedding, Job, JobOrigin
 
 __all__ = [
     "User",
@@ -30,4 +31,7 @@ __all__ = [
     "CandidateEvidence",
     "EvidenceSourceType",
     "JobPreference",
+    "CandidateMatchEmbedding",
+    "Job",
+    "JobOrigin",
 ]

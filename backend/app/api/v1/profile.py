@@ -13,6 +13,7 @@ from backend.app.models.candidate import (
     JobPreference,
     Project,
     Skill,
+    SkillVerificationStatus,
     User,
 )
 from backend.app.schemas.candidate import (
@@ -60,8 +61,21 @@ def update_profile(
     db: Session = Depends(get_db),
 ) -> CandidateProfile:
     profile = _get_or_create_profile(db, current_user)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    for field, value in values.items():
         setattr(profile, field, value)
+    if "graduation_year" in values:
+        db.query(CandidateEvidence).filter(
+            CandidateEvidence.profile_id == profile.id,
+            CandidateEvidence.claim_type == "graduation_year",
+        ).delete()
+        if profile.graduation_year is not None:
+            db.add(CandidateEvidence(
+                profile_id=profile.id, claim_type="graduation_year",
+                claim_text=str(profile.graduation_year),
+                source_type=EvidenceSourceType.CANDIDATE_CONFIRMED,
+                source_section="profile_review",
+            ))
     db.commit()
     db.refresh(profile)
     return profile
@@ -128,6 +142,16 @@ def update_skill(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found.")
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(skill, field, value)
+    if payload.verification_status == SkillVerificationStatus.VERIFIED:
+        confirmation = db.query(CandidateEvidence).filter_by(
+            profile_id=profile.id, claim_type="skill", claim_text=skill.name,
+            source_type=EvidenceSourceType.CANDIDATE_CONFIRMED,
+        ).first()
+        if confirmation is None:
+            db.add(CandidateEvidence(
+                profile_id=profile.id, claim_type="skill", claim_text=skill.name,
+                source_type=EvidenceSourceType.CANDIDATE_CONFIRMED, source_section="profile_review",
+            ))
     db.commit()
     db.refresh(skill)
     return skill

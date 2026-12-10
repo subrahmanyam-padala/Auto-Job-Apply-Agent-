@@ -45,6 +45,10 @@ class EvidenceSourceType(str, enum.Enum):
     CANDIDATE_CONFIRMED = "candidate_confirmed"
 
 
+def enum_values(enum_type: type[enum.Enum]) -> list[str]:
+    return [member.value for member in enum_type]
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -168,7 +172,7 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     category: Mapped[str | None] = mapped_column(String(80))
     verification_status: Mapped[SkillVerificationStatus] = mapped_column(
-        Enum(SkillVerificationStatus, name="skill_verification_status"),
+        Enum(SkillVerificationStatus, name="skill_verification_status", values_callable=enum_values),
         default=SkillVerificationStatus.UNCONFIRMED,
         nullable=False,
     )
@@ -206,7 +210,7 @@ class Experience(Base):
     company: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(255), nullable=False)
     experience_type: Mapped[ExperienceType] = mapped_column(
-        Enum(ExperienceType, name="experience_type"),
+        Enum(ExperienceType, name="experience_type", values_callable=enum_values),
         default=ExperienceType.EMPLOYMENT,
         nullable=False,
     )
@@ -266,7 +270,7 @@ class CandidateEvidence(Base):
     claim_type: Mapped[str] = mapped_column(String(80), nullable=False)
     claim_text: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[EvidenceSourceType] = mapped_column(
-        Enum(EvidenceSourceType, name="evidence_source_type"),
+        Enum(EvidenceSourceType, name="evidence_source_type", values_callable=enum_values),
         default=EvidenceSourceType.RESUME_SECTION,
         nullable=False,
     )
