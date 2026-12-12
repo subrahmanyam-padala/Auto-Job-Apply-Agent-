@@ -1,10 +1,10 @@
 from abc import ABC, abstractmethod
 from math import isfinite
 
-from google import genai
 from google.genai import types
 
 from backend.app.core.config import get_settings
+from backend.app.services.gemini_client import gemini_client
 
 
 class EmbeddingService(ABC):
@@ -27,7 +27,6 @@ class GeminiEmbeddingService(EmbeddingService):
         self.model = model or settings.GEMINI_EMBEDDING_MODEL
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY is not configured.")
-        self.client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(timeout=12000))
 
     @property
     def cache_namespace(self) -> str:
@@ -47,11 +46,12 @@ class GeminiEmbeddingService(EmbeddingService):
         return self._request(texts)
 
     def _request(self, contents: str | list[str]) -> list[list[float]]:
-        response = self.client.models.embed_content(
-            model=self.model,
-            contents=contents,
-            config=types.EmbedContentConfig(output_dimensionality=768),
-        )
+        with gemini_client(self.api_key) as client:
+            response = client.models.embed_content(
+                model=self.model,
+                contents=contents,
+                config=types.EmbedContentConfig(output_dimensionality=768),
+            )
         vectors = [list(embedding.values or []) for embedding in response.embeddings or []]
         expected = len(contents) if isinstance(contents, list) else 1
         if len(vectors) != expected or any(

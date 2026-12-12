@@ -15,6 +15,7 @@ from backend.app.models.candidate import (
     User,
 )
 from backend.app.models.jobs import CandidateMatchEmbedding, Job, JobOrigin
+from backend.app.models.preparations import ApplicationPreparation, PreparationEvent, PreparationVersion
 
 __all__ = [
     "User",
@@ -34,4 +35,7 @@ __all__ = [
     "CandidateMatchEmbedding",
     "Job",
     "JobOrigin",
+    "ApplicationPreparation",
+    "PreparationEvent",
+    "PreparationVersion",
 ]

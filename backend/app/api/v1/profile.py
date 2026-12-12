@@ -33,6 +33,7 @@ from backend.app.schemas.candidate import (
     SkillRead,
     SkillUpdate,
 )
+from backend.app.services.job_normalization import normalized
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -92,8 +93,16 @@ def update_preferences(
     if not prefs:
         prefs = JobPreference(profile_id=profile.id)
         db.add(prefs)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    values = payload.model_dump(exclude_unset=True)
+    for field, value in values.items():
         setattr(prefs, field, value)
+    if "availability" in values:
+        db.query(CandidateEvidence).filter_by(profile_id=profile.id, claim_type="availability").delete()
+        if prefs.availability and normalized(prefs.availability):
+            db.add(CandidateEvidence(
+                profile_id=profile.id, claim_type="availability", claim_text=prefs.availability,
+                source_type=EvidenceSourceType.CANDIDATE_CONFIRMED, source_section="job_preferences",
+            ))
     db.commit()
     db.refresh(prefs)
     return prefs
