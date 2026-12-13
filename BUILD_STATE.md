@@ -120,8 +120,73 @@ $draft.latest_version.materials
 2. How do version numbers and current-input validation protect approval and PDF export?
 3. Which failures trigger a retry, and what state survives a process restart?
 
+## Module 4 controlled submission and tracking
+
+- The tracker maintains one application per candidate and vacancy, including the public and private copies of the same posting. The lifecycle records discovery, eligibility, candidate shortlisting, preparation, delivery approval, submission attempts and candidate-reported recruitment outcomes. The audit log records each transition and its source. A status correction preserves the original submission timestamp and reference.
+- A delivery draft copies the approved Module 3 resume into an immutable PDF snapshot. The preview shows the sender, recipient, subject, body, form answers and attachment metadata. The Gmail message uses those exact PDF bytes and includes a text attachment when a cover letter exists. The candidate separately approves that delivery draft ID and explicitly requests a send. The submission gate rechecks the preparation version, current eligibility and sender. [Gmail MIME and sending](https://developers.google.com/workspace/gmail/api/guides/sending)
+- Gmail OAuth uses one-time state, PKCE and an authenticated confirmation step that shows the Google-verified sender address. The refresh token is encrypted at rest. Access tokens live only for the request. The Gmail permission is `gmail.send`, with `openid email` for account identity. Disconnecting deletes the local connection, and account deletion cascades to the connection and application data. [OAuth web server flow](https://developers.google.com/identity/protocols/oauth2/web-server) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Fernet](https://cryptography.io/en/latest/fernet/)
+- Before Gmail is called, PostgreSQL records an attempt under the application row lock with its idempotency key and stable email Message-ID. A repeat with the same key returns the recorded state. A new key cannot send while the prior attempt is in progress, its outcome is unknown, or a submission is already confirmed. Gmail confirmation requires a successful API response with a provider message ID.
+- The candidate can explicitly retry a definitive rate-limit rejection or a failed connection, up to three attempts per vacancy. The tracker applies backoff and respects the provider's `Retry-After` time. Gmail rate-limit responses also pause other sends through the connected mailbox. Lost responses and server errors are treated as uncertain. After checking Sent, a candidate can record confirmation with a reference through the manual reconciliation endpoint. [Gmail error handling](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
+- Portals use the saved job application link, prepared form answers and approved resume. After applying on the portal, the candidate records the confirmation reference and can supply the actual submission time. Greenhouse and Lever submission endpoints require employer authorization. The project currently has no employer credentials for those endpoints. [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html#submit-an-application) · [Lever Postings API](https://github.com/lever/postings-api#apply-to-a-job-posting)
+- Follow-ups are in-app reminders. The due feed displays them as soon as their scheduled time passes. The optional APScheduler worker persists the due state and clears expired OAuth grants. Recruitment replies and status changes are entered manually.
+
+### Run and connect Gmail in PowerShell
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --no-access-log
+```
+
+For Gmail, enable the Gmail API and create a Google OAuth web application client. If the consent screen is in testing mode, add the Google account as a test user. Register the exact redirect URI from `GMAIL_REDIRECT_URI`. The local example is `http://localhost:8000/api/v1/gmail/callback`. In `.env`, set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and a separate `GMAIL_TOKEN_ENCRYPTION_KEY`. Generate that key locally in PowerShell.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Call `POST /api/v1/gmail/connect` with your app bearer token, then open its `authorization_url` in a browser. After Google consent, post the callback's `email` and `connection_code` JSON to `POST /api/v1/gmail/confirm` with the same app bearer token. `GET /api/v1/gmail` shows the connected sender. `DELETE /api/v1/gmail` disconnects it locally. Google Account settings control consent revocation at Google. Use HTTPS outside local development, and keep callback query strings out of access logs.
+
+The API paths below are relative to `/api/v1/applications`. Use a job ID from Module 2 and a preparation approved in Module 3.
+
+| Method and path | Usage |
+| --- | --- |
+| `POST /` | Start tracking a `job_id`, or retrieve its existing tracking record. The route is `/api/v1/applications`. |
+| `GET /`, `GET /{id}` | List or inspect tracked applications. The list accepts a `status` filter. |
+| `POST /{id}/shortlist` | Record the candidate's shortlist decision after checking eligibility. |
+| `POST /{id}/drafts` | Create a preview using `preparation_id` and `channel` (`gmail` or `manual`). Gmail also needs a single `recipient`. |
+| `GET /{id}/drafts/{draft_id}/resume.pdf` | Download the exact PDF from the preview. |
+| `POST /{id}/approve` | Approve a specific `draft_id` after inspecting the preview. |
+| `POST /{id}/submit` | Send an approved Gmail `draft_id`. Include an `Idempotency-Key` header. Repeat the same key after a client timeout. A deliberate retry of a definitive transient failure needs a new key and must wait until the recorded retry time. |
+| `POST /{id}/confirm-submission` | Record a confirmed portal submission or reconcile an uncertain Gmail send using `draft_id`, `confirmation` and optional `occurred_at`. |
+| `PATCH /{id}/outcome` | Record or correct a post-submission recruitment status with a `note`. |
+| `GET /{id}/attempts`, `GET /{id}/audit` | Inspect provider attempts and the application's event history. |
+| `PUT /{id}/reminder` | Schedule a `remind_at` timestamp with a UTC offset and a `note`. |
+| `GET /reminders`, `GET /{id}/reminder`, `DELETE /{id}/reminder` | List due reminders, inspect one, or dismiss it. |
+
+```powershell
+# Optional worker. Use --once for a single pass.
+.\.venv\Scripts\python.exe -m backend.app.services.follow_up
+```
+
+### Verification
+
+- `python -m pytest -q --tb=short` passed 55 tests, including 11 Module 4 cases covering OAuth, approval, exact PDF and cover letter attachments, idempotency, retries, uncertain results, manual confirmation, audit events and reminders.
+- `python -m alembic upgrade head`, `python -m alembic current` and `python -m alembic check` verified migration `0004_module4` against PostgreSQL. A concurrent API smoke test verified that two overlapping requests produced one call to mocked Gmail. It also verified the account deletion cascades and removed the synthetic fixture account.
+- `python -m pip check` found no broken requirements. Gmail authorization and sending were exercised through mocked Google endpoints. Live Google consent and Gmail sending still require verification with configured credentials.
+
+### Limitations
+
+- An accepted Gmail API response confirms provider acceptance. Delivery and employer responses require separate evidence. For an uncertain Gmail attempt, check Sent against the sender, recipient and recorded Message-ID before confirming it manually.
+- Cross-source duplicates rely on the Module 2 vacancy identity, so unrelated URLs for the same posting may need candidate review. Reminders appear in the app. Public OAuth use is subject to Google's verification requirements for the sending scope.
+
+### Technical interview questions
+
+1. How does a committed attempt record prevent duplicate sends across concurrent API workers?
+2. Which Gmail failures can be retried, and why does a lost response need reconciliation?
+3. How does OAuth confirmation bind the approved sender to the candidate's account?
+
 ## Next module
 
-Module 4 covers controlled application submission and recruitment tracking. Awaiting user approval.
+Module 5 covers the dashboard, analytics and deployment. Awaiting user approval.
 
-Recommended commit message `feat(module-3): prepare evidence-grounded application drafts`.
+Recommended commit message `feat(module-4): add approved Gmail submission and application tracking`.

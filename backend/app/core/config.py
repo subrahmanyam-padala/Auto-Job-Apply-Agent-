@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from backend.app.schemas.jobs import JobBoard
@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+
+    GMAIL_CLIENT_ID: str = ""
+    GMAIL_CLIENT_SECRET: SecretStr = SecretStr("")
+    GMAIL_REDIRECT_URI: str = "http://localhost:8000/api/v1/gmail/callback"
+    GMAIL_TOKEN_ENCRYPTION_KEY: SecretStr = SecretStr("")
 
     JOB_DISCOVERY_BOARDS: list[JobBoard] = Field(default_factory=list)
     JOB_DISCOVERY_ENABLED: bool = False

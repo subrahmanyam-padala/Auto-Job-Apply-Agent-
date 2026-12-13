@@ -16,6 +16,10 @@ from backend.app.models.candidate import (
 )
 from backend.app.models.jobs import CandidateMatchEmbedding, Job, JobOrigin
 from backend.app.models.preparations import ApplicationPreparation, PreparationEvent, PreparationVersion
+from backend.app.models.applications import (
+    ApplicationAudit, DeliveryDraft, FollowUpReminder, GmailConnection, GmailGrant, SubmissionAttempt,
+    TrackedApplication,
+)
 
 __all__ = [
     "User",
@@ -38,4 +42,11 @@ __all__ = [
     "ApplicationPreparation",
     "PreparationEvent",
     "PreparationVersion",
+    "ApplicationAudit",
+    "DeliveryDraft",
+    "FollowUpReminder",
+    "GmailConnection",
+    "GmailGrant",
+    "SubmissionAttempt",
+    "TrackedApplication",
 ]
