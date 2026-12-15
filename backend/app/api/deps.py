@@ -3,11 +3,12 @@ from fastapi.security import OAuth2PasswordBearer
 from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import get_settings
 from backend.app.core.security import decode_access_token
 from backend.app.db.session import get_db
 from backend.app.models.candidate import User
 from backend.app.services.embedding_service import EmbeddingService, GeminiEmbeddingService
-from backend.app.services.llm_extractor import GeminiResumeExtractor, ResumeExtractor
+from backend.app.services.llm_extractor import GeminiResumeExtractor, LabelledResumeExtractor, ResumeExtractor
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -36,8 +37,8 @@ def get_current_user(
 
 
 def get_resume_extractor() -> ResumeExtractor:
-    return GeminiResumeExtractor()
+    return GeminiResumeExtractor() if get_settings().GEMINI_API_KEY else LabelledResumeExtractor()
 
 
-def get_embedding_service() -> EmbeddingService:
-    return GeminiEmbeddingService()
+def get_embedding_service() -> EmbeddingService | None:
+    return GeminiEmbeddingService() if get_settings().GEMINI_API_KEY else None

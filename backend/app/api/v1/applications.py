@@ -1,20 +1,21 @@
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Header, HTTPException, Query, Response
 from sqlalchemy import select
 
 from backend.app.api.v1.gmail import GmailDep, gmail_errors
 from backend.app.api.v1.jobs import DbDep, UserDep
 from backend.app.models.applications import ApplicationAudit, DeliveryDraft, SubmissionAttempt, TrackedApplication
+from backend.app.models.jobs import Job
 from backend.app.schemas.applications import (
     ApplicationCreate, ApplicationRead, ApplicationStatus, AttemptRead, AuditRead, DeliveryCreate, DeliveryRead,
-    DraftSelection, OutcomeUpdate, ReminderCreate, ReminderRead, SubmissionConfirmation,
+    DraftSelection, Note, OutcomeUpdate, ReminderCreate, ReminderRead, SubmissionConfirmation,
 )
 from backend.app.services.application_preparation import visible_job
 from backend.app.services.application_tracking import (
     ApplicationConflict, approve_delivery, confirm_submission, create_delivery, draft_for, latest_attempt,
-    owned_application, shortlist, submit_email, track_application, update_outcome,
+    owned_application, record_recruiter_response, shortlist, submit_email, track_application, update_outcome,
 )
 from backend.app.services.follow_up import dismiss_reminder, due_reminders, reminder_for, reminder_response, schedule_reminder
 from backend.app.services.gmail import as_utc
@@ -47,10 +48,13 @@ def _preview(draft: DeliveryDraft) -> DeliveryRead:
 
 def _response(db: DbDep, application: TrackedApplication) -> ApplicationRead:
     draft = draft_for(db, application, application.draft_id)
+    job = db.get(Job, application.job_id)
     return ApplicationRead(
         id=application.id, job_id=application.job_id, status=application.status, draft=_preview(draft) if draft else None,
+        job_title=job.title if job else None, company=job.company if job else None,
         approved_draft_id=application.approved_draft_id,
         submitted_at=as_utc(application.submitted_at) if application.submitted_at else None,
+        interview_at=as_utc(application.interview_at) if application.interview_at else None,
         submission_source=application.submission_source, submission_reference=application.submission_reference,
         latest_attempt=latest_attempt(db, application), created_at=application.created_at,
     )
@@ -172,6 +176,14 @@ def attempts(application_id: str, user: UserDep, db: DbDep) -> list[SubmissionAt
     return list(db.scalars(select(SubmissionAttempt).where(
         SubmissionAttempt.application_id == application.id,
     ).order_by(SubmissionAttempt.number)))
+
+
+@router.post("/{application_id}/responses", response_model=ApplicationRead)
+def add_response(application_id: str, user: UserDep, db: DbDep, note: Annotated[Note, Body(embed=True)]) -> ApplicationRead:
+    application = _owned(db, application_id, user, lock=True)
+    with application_errors():
+        record_recruiter_response(db, application, note)
+    return _response(db, application)
 
 
 @router.put("/{application_id}/reminder", response_model=ReminderRead)

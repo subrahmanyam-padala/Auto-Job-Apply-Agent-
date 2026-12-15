@@ -1,3 +1,24 @@
+x-app: &app
+  build: .
+  image: apply-ledger:local
+  environment:
+    APP_ENV: production
+    DEBUG: "false"
+    SECRET_KEY: ${SECRET_KEY:-}
+    DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/job_agent}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+    GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+    GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+    GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI:-http://localhost:8000/api/v1/gmail/callback}
+    GMAIL_TOKEN_ENCRYPTION_KEY: ${GMAIL_TOKEN_ENCRYPTION_KEY:-}
+    JOB_DISCOVERY_BOARDS: ${JOB_DISCOVERY_BOARDS:-[]}
+    JOB_DISCOVERY_ENABLED: ${JOB_DISCOVERY_ENABLED:-false}
+    JOB_DISCOVERY_INTERVAL_MINUTES: ${JOB_DISCOVERY_INTERVAL_MINUTES:-60}
+    AUTH_REQUESTS_PER_MINUTE: ${AUTH_REQUESTS_PER_MINUTE:-12}
+    API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-240}
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -5,7 +26,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: job_agent
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
@@ -16,6 +37,35 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  migrate:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+
+  app:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-8000}:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  worker:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "backend.app.services.worker"]
+    restart: unless-stopped
 
 volumes:
   pgdata:

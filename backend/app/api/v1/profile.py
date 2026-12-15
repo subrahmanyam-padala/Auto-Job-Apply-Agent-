@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
+from typing import Literal
 
 from backend.app.api.deps import get_current_user
 from backend.app.db.session import get_db
@@ -294,3 +296,30 @@ def delete_certification(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Certification not found.")
     db.delete(cert)
     db.commit()
+
+
+@router.patch("/records/{kind}/{record_id}", response_model=EducationRead | ExperienceRead | ProjectRead | CertificationRead)
+def edit_record(
+    kind: Literal["education", "experience", "projects", "certifications"], record_id: str, payload: dict,
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    model, schema = {
+        "education": (Education, EducationCreate), "experience": (Experience, ExperienceCreate),
+        "projects": (Project, ProjectCreate), "certifications": (Certification, CertificationCreate),
+    }[kind]
+    profile = _get_or_create_profile(db, current_user)
+    record = db.query(model).filter(model.profile_id == profile.id, model.id == record_id).first()
+    if record is None:
+        raise HTTPException(404, "Profile record not found.")
+    try:
+        values = {key: getattr(record, key) for key in schema.model_fields}
+        validated = schema.model_validate(values | payload)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors(include_context=False, include_input=False)) from exc
+    for key, value in validated.model_dump().items():
+        setattr(record, key, value)
+    if kind in {"experience", "projects"} and set(payload) - {"is_verified"}:
+        record.embedding = None
+    db.commit()
+    db.refresh(record)
+    return record

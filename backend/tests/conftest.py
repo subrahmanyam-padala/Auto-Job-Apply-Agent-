@@ -125,8 +125,10 @@ def db_session() -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(db_session: Session, tmp_path: Path) -> Generator[TestClient, None, None]:
+def client(db_session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     settings = get_settings()
+    monkeypatch.setattr(settings, "AUTH_REQUESTS_PER_MINUTE", 1000)
+    monkeypatch.setattr(settings, "API_REQUESTS_PER_MINUTE", 4000)
     original_upload_dir = settings.UPLOAD_DIR
     settings.UPLOAD_DIR = str(tmp_path / "uploads")
 

@@ -33,3 +33,10 @@ generated_resumes/
 # OS
 .DS_Store
 Thumbs.db
+
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/.browsers/
+frontend/.e2e-*/

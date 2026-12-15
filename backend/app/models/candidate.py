@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -149,6 +150,8 @@ class ResumeVersion(Base):
     )
     version_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    pdf_content: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    file_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     extracted_text: Mapped[str] = mapped_column(Text, nullable=False)
     structured_data: Mapped[dict | None] = mapped_column(
         JSON().with_variant(JSONB, "postgresql"), nullable=True

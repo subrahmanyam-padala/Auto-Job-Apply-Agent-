@@ -1,9 +1,7 @@
 from datetime import date
-from pathlib import Path
-
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.core.config import get_settings
 from backend.app.models.candidate import (
     CandidateEvidence,
     CandidateProfile,
@@ -18,6 +16,7 @@ from backend.app.models.candidate import (
     ResumeVersion,
     Skill,
     SkillVerificationStatus,
+    User,
 )
 from backend.app.schemas.extraction import ExtractedResumeData
 from backend.app.services.embedding_service import EmbeddingService
@@ -52,19 +51,18 @@ def ingest_resume(
     filename: str,
     file_bytes: bytes,
     extractor: ResumeExtractor,
-    embedder: EmbeddingService,
+    embedder: EmbeddingService | None,
     title: str | None = None,
     resume_id: str | None = None,
 ) -> tuple[Resume, ResumeVersion, ExtractedResumeData]:
     """Parse, extract, deduplicate, store evidence, and embed a candidate resume."""
     file_hash = compute_file_hash(file_bytes)
-
-    existing = (
-        db.query(Resume)
-        .filter(Resume.user_id == user_id, Resume.file_hash == file_hash)
-        .first()
-    )
-    if existing:
+    db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    original = db.scalar(select(Resume.id).where(Resume.user_id == user_id, Resume.file_hash == file_hash).limit(1))
+    version_id = db.scalar(select(ResumeVersion.id).join(Resume).where(
+        Resume.user_id == user_id, ResumeVersion.file_hash == file_hash,
+    ).limit(1))
+    if original or version_id:
         raise DuplicateResumeError("This exact resume file has already been uploaded.")
 
     extracted_text = extract_text_from_pdf(file_bytes)
@@ -74,7 +72,7 @@ def ingest_resume(
         resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user_id).first()
         if not resume:
             raise ValueError("Target resume not found.")
-        next_version = len(resume.versions) + 1
+        next_version = max((item.version_number for item in resume.versions), default=0) + 1
     else:
         has_any = db.query(Resume).filter(Resume.user_id == user_id).count() > 0
         resume = Resume(
@@ -88,20 +86,15 @@ def ingest_resume(
         db.flush()
         next_version = 1
 
-    settings = get_settings()
-    upload_dir = Path(settings.UPLOAD_DIR) / user_id
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = Path(filename).name
-    file_path = upload_dir / f"v{next_version}_{safe_name}"
-    file_path.write_bytes(file_bytes)
-
     for prev in resume.versions:
         prev.is_active = False
 
     version = ResumeVersion(
         resume_id=resume.id,
         version_number=next_version,
-        file_path=str(file_path),
+        file_path="",
+        pdf_content=file_bytes,
+        file_hash=file_hash,
         extracted_text=extracted_text,
         structured_data=structured.model_dump(mode="json"),
         is_active=True,
@@ -209,7 +202,7 @@ def ingest_resume(
                 end_date=_parse_iso_date(exp_item.end_date),
                 is_current=exp_item.is_current,
                 description=exp_item.description,
-                embedding=embedder.embed_text(exp_text),
+                embedding=embedder.embed_text(exp_text) if embedder else None,
                 is_verified=False,
             )
         )
@@ -235,7 +228,7 @@ def ingest_resume(
                 description=proj.description,
                 technologies=proj.technologies,
                 url=proj.url,
-                embedding=embedder.embed_text(proj_text),
+                embedding=embedder.embed_text(proj_text) if embedder else None,
                 is_verified=False,
             )
         )
@@ -287,7 +280,7 @@ def ingest_resume(
             ],
         )
     )
-    if profile_summary_text:
+    if profile_summary_text and embedder:
         profile.profile_embedding = embedder.embed_text(profile_summary_text)
 
     db.commit()

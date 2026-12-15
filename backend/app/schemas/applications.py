@@ -55,6 +55,14 @@ class SubmissionConfirmation(DraftSelection):
 class OutcomeUpdate(BaseModel):
     status: Literal["submitted", "assessment_received", "interview_scheduled", "rejected", "offer_received"]
     note: Note
+    interview_at: AwareDatetime | None = None
+    correct_previous: bool = False
+
+    @model_validator(mode="after")
+    def validate_interview(self) -> "OutcomeUpdate":
+        if self.interview_at and self.status != "interview_scheduled":
+            raise ValueError("Only an interview outcome can specify an interview time.")
+        return self
 
 
 class AttachmentRead(BaseModel):
@@ -108,12 +116,15 @@ class AuditRead(BaseModel):
 class ApplicationRead(BaseModel):
     id: str
     job_id: str
+    job_title: str | None = None
+    company: str | None = None
     status: ApplicationStatus
     draft: DeliveryRead | None
     approved_draft_id: str | None
     submitted_at: datetime | None
     submission_source: str | None
     submission_reference: str | None
+    interview_at: datetime | None = None
     latest_attempt: AttemptRead | None
     created_at: datetime
 

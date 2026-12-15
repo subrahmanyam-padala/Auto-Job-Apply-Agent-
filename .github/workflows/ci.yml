@@ -1,0 +1,40 @@
+name: Application checks
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: job_agent
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres -d job_agent" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/job_agent
+      GEMINI_API_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python -m alembic upgrade head && python -m alembic check
+      - run: python -m pytest -q && python -m backend.tests.evaluate_module5
+      - working-directory: frontend
+        run: npm ci && npm run build
+      - working-directory: frontend
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .browsers
+        run: npx playwright install --with-deps chromium && npm run test:e2e

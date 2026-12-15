@@ -365,5 +365,18 @@ def confirm_submission(db: Session, application: TrackedApplication, payload: Su
 def update_outcome(db: Session, application: TrackedApplication, payload: OutcomeUpdate) -> None:
     if not application.submitted_at:
         raise ApplicationConflict("Record a confirmed submission before updating the recruitment outcome.")
-    audit(db, application, "candidate_status_updated", payload.note, status=Status(payload.status))
+    if payload.status == Status.INTERVIEW:
+        if "interview_at" in payload.model_fields_set:
+            application.interview_at = as_utc(payload.interview_at) if payload.interview_at else None
+    elif payload.correct_previous and application.status == Status.INTERVIEW:
+        application.interview_at = None
+    action = "candidate_status_corrected" if payload.correct_previous else "candidate_status_updated"
+    audit(db, application, action, payload.note, status=Status(payload.status))
+    db.commit()
+
+
+def record_recruiter_response(db: Session, application: TrackedApplication, note: str) -> None:
+    if not application.submitted_at:
+        raise ApplicationConflict("Record a confirmed submission before recording a recruiter response.")
+    audit(db, application, "recruiter_response", note)
     db.commit()

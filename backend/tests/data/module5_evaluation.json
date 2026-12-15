@@ -1,0 +1,15 @@
+{
+  "resumes": [
+    {"lines": ["Name: Ananya Patel", "Skills: Python, SQL", "Location: Bengaluru", "Graduation year: 2023"], "expected": {"name": "Ananya Patel", "skills": ["Python", "SQL"], "location": "Bengaluru", "year": 2023}},
+    {"lines": ["Skills: Go; Docker", "Availability: Two weeks"], "expected": {"name": null, "skills": ["Go", "Docker"], "availability": "Two weeks", "year": null}},
+    {"lines": ["Name: Sasha Lee", "Projects: Calendar assistant", "Graduation year: Unknown"], "expected": {"name": "Sasha Lee", "skills": [], "email": null, "year": null}},
+    {"lines": ["Name: Jordan Chen", "Email: invalid email", "Skills: React"], "expected": {"name": "Jordan Chen", "skills": ["React"], "email": null, "year": null}},
+    {"lines": ["Name: Priya Rao", "Email: priya@example.com", "Location: Remote", "Skills: TypeScript"], "expected": {"name": "Priya Rao", "skills": ["TypeScript"], "location": "Remote", "email": "priya@example.com"}}
+  ],
+  "ranking": [
+    {"title": "Preferred stack backend", "required": ["Python"], "preferred": ["PostgreSQL"], "relevance": 3},
+    {"title": "Core backend", "required": ["Python"], "preferred": ["Redis"], "relevance": 2},
+    {"title": "Docker platform", "required": ["Docker"], "preferred": ["Python"], "relevance": 1},
+    {"title": "Go platform", "required": ["Go"], "preferred": ["Python"], "relevance": 0}
+  ]
+}

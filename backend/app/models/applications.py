@@ -22,6 +22,7 @@ class TrackedApplication(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submission_source: Mapped[str | None] = mapped_column(String(20))
     submission_reference: Mapped[str | None] = mapped_column(Text)
+    interview_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

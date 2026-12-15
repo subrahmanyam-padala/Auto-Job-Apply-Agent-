@@ -15,6 +15,7 @@ from backend.app.models.candidate import (
     User,
 )
 from backend.app.models.jobs import CandidateMatchEmbedding, Job, JobOrigin
+from backend.app.models.operations import BackgroundRun
 from backend.app.models.preparations import ApplicationPreparation, PreparationEvent, PreparationVersion
 from backend.app.models.applications import (
     ApplicationAudit, DeliveryDraft, FollowUpReminder, GmailConnection, GmailGrant, SubmissionAttempt,
@@ -49,4 +50,5 @@ __all__ = [
     "GmailGrant",
     "SubmissionAttempt",
     "TrackedApplication",
+    "BackgroundRun",
 ]

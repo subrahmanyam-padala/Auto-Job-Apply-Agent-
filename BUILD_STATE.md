@@ -185,8 +185,24 @@ The API paths below are relative to `/api/v1/applications`. Use a job ID from Mo
 2. Which Gmail failures can be retried, and why does a lost response need reconciliation?
 3. How does OAuth confirmation bind the approved sender to the candidate's account?
 
-## Next module
+## Module 5 dashboard, analytics and deployment
 
-Module 5 covers the dashboard, analytics and deployment. Awaiting user approval.
+- React, TypeScript and Vite deliver the candidate workspace, job discovery, recommended jobs, eligibility details, resume edits and comparison, delivery approval queue, tracking board, calendar and analytics. The frontend uses the existing authenticated APIs and can run behind the same origin in Docker.
+- Analytics count recorded facts by UTC window. Vacancy counts deduplicate candidate overrides. Submission conversion rates use confirmed applications as their denominators. The calendar exposes owned interview dates and due follow-ups. Recruiter replies and candidate shortlisting are tracked independently.
+- Migration `0005_module5` adds interview dates, worker health and transactional PDF storage. Only the owner can download the original upload. Account deletion drops this data and cleans up files from the configured legacy upload directory. With Gemini disabled, labeled resume fields are extracted locally for candidate review.
+- Requests use signed, expiring tokens, stricter auth rate limits and structured logs. The worker records discovery and follow-up results. Compose builds one application image and applies migrations before the API and worker start. GitHub Actions checks migrations, backend tests, frontend build and the two browser workflows.
+- The [README](README.md) contains architecture, setup, screenshots and a fictional demo. The [evaluation report](docs/evaluation.md) documents the fixture results and their limits. [Deployment notes](docs/deployment.md) describe HTTPS, environment settings, backup and OAuth configuration.
 
-Recommended commit message `feat(module-4): add approved Gmail submission and application tracking`.
+### Verification
+
+- `python -m pytest -q --tb=short` passed 59 backend tests. The Vite production build and both Chromium scenarios passed. The desktop scenario covers PDF upload and confirmation, candidate shortlisting, draft editing, approval, exact delivery PDF download, simulated portal confirmation, interview and follow-up scheduling, and analytics. The mobile scenario checks navigation and horizontal overflow.
+- `docker compose config --quiet` validated the Compose file. `alembic upgrade head --sql` generated PostgreSQL SQL through `0005_module5`. An isolated PostgreSQL 18 instance applied the new migration and passed authenticated analytics, byte-exact PDF upload and deletion, and worker status checks. Its temporary baseline used arrays for the existing vector columns.
+- Docker Desktop's system drive reached zero free space during the image build. The Compose stack did not reach readiness and the Docker pgvector service timed out. Live Google and job-board integrations were outside the final test's synthetic workflow.
+
+### Technical interview questions
+
+1. Why do the response and interview conversion denominators use confirmed submissions?
+2. How does the dashboard preserve the distinction between candidate shortlisting and a recruiter response?
+3. How do the migration service and worker heartbeat make the deployment easier to verify?
+
+Recommended commit message `feat(module-5): ship candidate dashboard, analytics and deployment`.
