@@ -83,6 +83,8 @@ docker compose exec app python -m backend.app.demo
 
 Open [the dashboard](http://localhost:8000/) and sign in using the email printed by the demo command and the password you chose. You can also register with an empty workspace. Compose waits for the database and migrations before starting the API and scheduler. If localhost port 5432 is occupied, set `POSTGRES_HOST_PORT=55432` in `.env`. If port 8000 is occupied, set `APP_HOST_PORT` and update the Gmail callback URI to match.
 
+If the dashboard fails to start, run `docker compose ps -a` to see which service exited and `docker compose logs db migrate app` to check for database, migration, or API errors. Once the API starts, open [the readiness endpoint](http://localhost:8000/ready) to check its database connection. Use your configured `APP_HOST_PORT` if you changed it.
+
 For a hot-reload frontend, start a local FastAPI process and run Vite in a separate terminal. Match `DATABASE_URL` to the published PostgreSQL port.
 
 ```powershell
