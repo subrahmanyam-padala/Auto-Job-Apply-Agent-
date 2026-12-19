@@ -2,16 +2,19 @@ from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import and_, select
 
 from backend.app.api.v1.gmail import GmailDep, gmail_errors
 from backend.app.api.v1.jobs import DbDep, UserDep
 from backend.app.models.applications import ApplicationAudit, DeliveryDraft, SubmissionAttempt, TrackedApplication
 from backend.app.models.jobs import Job
+from backend.app.models.preparations import ApplicationPreparation, PreparationVersion
 from backend.app.schemas.applications import (
-    ApplicationCreate, ApplicationRead, ApplicationStatus, AttemptRead, AuditRead, DeliveryCreate, DeliveryRead,
-    DraftSelection, Note, OutcomeUpdate, ReminderCreate, ReminderRead, SubmissionConfirmation,
+    ApplicationCreate, ApplicationRead, ApplicationStatus, ApprovedPreparationRead, AttemptRead, AuditRead,
+    DeliveryCreate, DeliveryRead, DraftSelection, Note, OutcomeUpdate, ReminderCreate, ReminderRead,
+    SubmissionConfirmation,
 )
+from backend.app.schemas.preparations import PreparationStatus
 from backend.app.services.application_preparation import visible_job
 from backend.app.services.application_tracking import (
     ApplicationConflict, approve_delivery, confirm_submission, create_delivery, draft_for, latest_attempt,
@@ -21,6 +24,10 @@ from backend.app.services.follow_up import dismiss_reminder, due_reminders, remi
 from backend.app.services.gmail import as_utc
 
 router = APIRouter(prefix="/applications", tags=["application tracking"])
+APPROVAL_QUEUE_STATUSES = (
+    ApplicationStatus.AWAITING_APPROVAL, ApplicationStatus.APPROVED,
+    ApplicationStatus.ATTEMPTED, ApplicationStatus.FAILED,
+)
 
 
 @contextmanager
@@ -74,10 +81,13 @@ def create_application(payload: ApplicationCreate, user: UserDep, db: DbDep, res
 @router.get("", response_model=list[ApplicationRead])
 def list_applications(user: UserDep, db: DbDep, status: ApplicationStatus | None = None,
                       offset: Annotated[int, Query(ge=0)] = 0,
-                      limit: Annotated[int, Query(ge=1, le=50)] = 20) -> list[ApplicationRead]:
+                      limit: Annotated[int, Query(ge=1, le=50)] = 20,
+                      approval_queue: bool = False) -> list[ApplicationRead]:
     stmt = select(TrackedApplication).where(TrackedApplication.user_id == user.id)
     if status is not None:
         stmt = stmt.where(TrackedApplication.status == status)
+    if approval_queue:
+        stmt = stmt.where(TrackedApplication.status.in_(APPROVAL_QUEUE_STATUSES))
     applications = db.scalars(stmt.order_by(
         TrackedApplication.created_at.desc(), TrackedApplication.id,
     ).offset(offset).limit(limit))
@@ -92,6 +102,28 @@ def list_due(user: UserDep, db: DbDep, limit: Annotated[int, Query(ge=1, le=100)
 @router.get("/{application_id}", response_model=ApplicationRead)
 def get_application(application_id: str, user: UserDep, db: DbDep) -> ApplicationRead:
     return _response(db, _owned(db, application_id, user))
+
+
+@router.get("/{application_id}/approved-preparations", response_model=list[ApprovedPreparationRead])
+def approved_preparations(application_id: str, user: UserDep, db: DbDep) -> list[ApprovedPreparationRead]:
+    application = _owned(db, application_id, user)
+    # A preparation can predate the public catalog entry for the same vacancy.
+    rows = db.execute(
+        select(ApplicationPreparation.id, Job.title, PreparationVersion.number)
+        .select_from(ApplicationPreparation)
+        .join(Job, Job.id == ApplicationPreparation.job_id)
+        .join(PreparationVersion, and_(
+            PreparationVersion.preparation_id == ApplicationPreparation.id,
+            PreparationVersion.number == ApplicationPreparation.approved_version,
+        ))
+        .where(ApplicationPreparation.user_id == user.id, Job.identity == application.vacancy_key,
+               ApplicationPreparation.status == PreparationStatus.APPROVED)
+        .order_by(ApplicationPreparation.created_at.desc(), ApplicationPreparation.id)
+    )
+    return [
+        ApprovedPreparationRead(id=prep_id, job_title=title, approved_version=number)
+        for prep_id, title, number in rows
+    ]
 
 
 @router.post("/{application_id}/shortlist", response_model=ApplicationRead)

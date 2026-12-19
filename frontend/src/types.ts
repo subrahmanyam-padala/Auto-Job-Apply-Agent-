@@ -47,6 +47,7 @@ export interface Preparation {
   eligibility: Match | null; latest_version: Version | null
   history: {attempt: number; step: string; outcome: string; detail: string; created_at: string}[]
 }
+export interface ApprovedPreparation { id: string; job_title: string; approved_version: number }
 export interface Comparison { unified_diff: string; added_evidence_ids: string[]; removed_evidence_ids: string[]; reordered_sections: string[] }
 export interface Attachment { filename: string; size: number; sha256: string }
 export interface Delivery {

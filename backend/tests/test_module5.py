@@ -12,11 +12,12 @@ from backend.app.demo import demo_resume_pdf
 from backend.app.main import app
 from backend.app.models.applications import ApplicationAudit, FollowUpReminder, TrackedApplication
 from backend.app.models.candidate import ResumeVersion
+from backend.app.models.jobs import PUBLIC_SCOPE, Job, JobOrigin
 from backend.app.models.operations import BackgroundRun
 from backend.app.services.llm_extractor import LabelledResumeExtractor
 from backend.tests.test_module1 import _register_and_login
 from backend.tests.test_module3 import _verified_skill
-from backend.tests.test_module4 import _track, _vacancy
+from backend.tests.test_module4 import _draft, _preparation, _track, _vacancy
 
 
 def test_offline_pdf_storage_version_dedup_download_and_delete(client, db_session):
@@ -128,3 +129,62 @@ def test_profile_record_correction_is_scoped_to_its_owner(client):
     assert client.patch(path, headers=other, json={"title": "Changed"}).status_code == 404
     edited = client.patch(path, headers=owner, json={"title": "Corrected Project", "is_verified": True})
     assert edited.status_code == 200 and edited.json()["title"] == "Corrected Project"
+
+
+def test_approval_queue_filters_before_pagination(client, db_session):
+    owner = _register_and_login(client)
+    other = _register_and_login(client, "other@example.com")
+    statuses = ("submitted", "application_prepared", "awaiting_approval", "approved",
+                "submission_attempted", "submission_failed")
+    now = datetime.now(timezone.utc)
+    ids = []
+    for index, status in enumerate(statuses):
+        job = _vacancy(client, owner, f"Queue fixture {index}")
+        application_id = _track(client, owner, job).rsplit("/", 1)[1]
+        tracked = db_session.get(TrackedApplication, application_id)
+        tracked.created_at = now - timedelta(seconds=index)
+        tracked.status = status
+        ids.append(application_id)
+    db_session.commit()
+
+    path = "/api/v1/applications"
+    tracker = client.get(path, headers=owner, params={"limit": 2})
+    first_page = client.get(path, headers=owner, params={"approval_queue": True, "limit": 2})
+    second_page = client.get(path, headers=owner, params={"approval_queue": True, "limit": 2, "offset": 2})
+    assert [item["id"] for item in tracker.json()] == ids[:2]
+    assert [item["id"] for item in first_page.json()] == ids[2:4]
+    assert [item["id"] for item in second_page.json()] == ids[4:]
+    assert client.get(path, headers=other, params={"approval_queue": True}).json() == []
+
+
+def test_delivery_finds_approved_preparation_by_vacancy_and_owner(client, db_session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "GEMINI_API_KEY", None)
+    owner = _register_and_login(client)
+    other = _register_and_login(client, "other@example.com")
+    _verified_skill(client, owner)
+    _verified_skill(client, other)
+    private_job = db_session.get(Job, _vacancy(client, owner))
+    preparation = _preparation(client, owner, private_job.id)
+    now = datetime.now(timezone.utc)
+    # The same vacancy enters the public catalog after the candidate prepares the private copy.
+    public_job = Job(
+        scope=PUBLIC_SCOPE, identity=private_job.identity, title=private_job.title, company=private_job.company,
+        description=private_job.description, requirements=private_job.requirements,
+        application_method="portal", application_url=private_job.application_url,
+        origins=[JobOrigin(board="greenhouse:fixture", external_id="1", source_url=private_job.application_url,
+                           discovered_at=now, last_seen_at=now, is_available=True)],
+    )
+    db_session.add(public_job)
+    db_session.commit()
+    unrelated = _preparation(client, owner, _vacancy(client, owner, "Unrelated Engineer"))
+    assert client.get("/api/v1/preparations?limit=1", headers=owner).json()[0]["id"] == unrelated
+    _preparation(client, other, public_job.id)
+
+    root = _track(client, owner, public_job.id)
+    path = f"{root}/approved-preparations"
+    assert client.get(root, headers=owner).json()["job_id"] == public_job.id != private_job.id
+    result = client.get(path, headers=owner)
+    assert result.status_code == 200, result.text
+    assert result.json() == [{"id": preparation, "job_title": private_job.title, "approved_version": 1}]
+    assert client.get(path, headers=other).status_code == 404
+    assert _draft(client, owner, root, preparation, channel="manual").status_code == 201

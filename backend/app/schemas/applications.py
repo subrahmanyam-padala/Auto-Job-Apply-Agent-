@@ -31,6 +31,12 @@ class ApplicationCreate(BaseModel):
     job_id: ID
 
 
+class ApprovedPreparationRead(BaseModel):
+    id: str
+    job_title: str
+    approved_version: int
+
+
 class DeliveryCreate(BaseModel):
     preparation_id: ID
     channel: Literal["gmail", "manual"]

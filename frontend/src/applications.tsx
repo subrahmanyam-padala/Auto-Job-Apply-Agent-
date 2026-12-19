@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarPlus, Download, Mail, Send } from 'lucide-react'
 import { useState } from 'react'
 import { download, save, useAction, useData } from './api'
-import type { Application, Audit, Preparation, Reminder } from './types'
+import type { Application, ApprovedPreparation, Audit, Reminder } from './types'
 import { Answers, Badge, Empty, Loading, Notice, PageTitle, Panel, formatDate, instant, label, safeLink } from './ui'
 
 const queue = new Set(['awaiting_approval', 'approved', 'submission_attempted', 'submission_failed'])
@@ -9,8 +9,8 @@ const outcomeStatuses = ['submitted', 'assessment_received', 'interview_schedule
 
 export function ApplicationsPage({ approvals }: {approvals: boolean}) {
   const [offset, setOffset] = useState(0)
-  const list = useData<Application[]>(`/applications?limit=50&offset=${offset}`)
-  const applications = (list.data || []).filter(app => !approvals || queue.has(app.status))
+  const list = useData<Application[]>(`/applications?limit=50&offset=${offset}&approval_queue=${approvals}`)
+  const applications = list.data || []
   const groups = approvals ? [{title: 'Delivery queue', entries: applications}] : [
     { title: 'Preparing', entries: applications.filter(app => !app.submitted_at && !queue.has(app.status)) },
     { title: 'Approval and delivery', entries: applications.filter(app => queue.has(app.status)) },
@@ -73,7 +73,8 @@ export function ApplicationDetail({ id, preparation }: {id: string; preparation:
   const path = `/applications/${id}`
   const item = useData<Application>(path)
   const audit = useData<Audit[]>(path + '/audit')
-  const drafts = useData<Preparation[]>('/preparations?limit=50')
+  const mayDraft = Boolean(item.data && !item.data.submitted_at && item.data.status !== 'submission_attempted')
+  const approved = useData<ApprovedPreparation[]>(mayDraft ? path + '/approved-preparations' : null)
   const reminder = useData<Reminder>(item.data?.submitted_at ? path + '/reminder' : null)
   const action = useAction()
   const [channel, setChannel] = useState<'manual' | 'gmail'>('manual')
@@ -82,15 +83,15 @@ export function ApplicationDetail({ id, preparation }: {id: string; preparation:
   if (!item.data) return item.error ? <Notice error={item.error}/> : <Loading/>
   const application = item.data
   const draft = application.draft
-  const preparationValue = selectedPreparation || draft?.preparation_id || ''
-  const compatible = drafts.data?.filter(prep => prep.job_id === application.job_id && prep.approved_version)
-    || []
+  const compatible = approved.data || []
+  const preferred = selectedPreparation || draft?.preparation_id
+  const preparationValue = compatible.find(item => item.id === preferred)?.id
+    || (compatible.length === 1 ? compatible[0].id : '')
   async function update(part: string, method: string, payload?: unknown, headers?: Record<string, string>) {
     const result = await save<Application>(path + part, method, payload, headers)
     item.setData(result); audit.reload()
     return result
   }
-  const mayDraft = !application.submitted_at && application.status !== 'submission_attempted'
   const retry = application.latest_attempt?.retry_at
   const maySend = draft?.channel === 'gmail' && (application.status === 'approved' || application.status === 'submission_failed' && retry)
   const manualConfirmation = draft && (draft.channel === 'manual' && application.status === 'approved'
@@ -141,21 +142,23 @@ export function ApplicationDetail({ id, preparation }: {id: string; preparation:
           </> : <Empty title="No delivery draft yet" detail="Approve a resume in Application drafts, then prepare delivery."/>}
         </Panel>
         {mayDraft && <Panel title={draft ? 'Replace delivery draft' : 'Prepare delivery'}>
+          <Notice error={approved.error}/>
+          {approved.data?.length === 0 && <p>Approve a resume for this vacancy in <a className="text-link" href="#/drafts">Application drafts</a>.</p>}
           <form className="form-grid" onSubmit={event => {
             event.preventDefault(); const form = new FormData(event.currentTarget)
             void action.run(() => update('/drafts', 'POST', {preparation_id: form.get('preparation'), channel,
               recipient: channel === 'gmail' ? form.get('recipient') : null}), 'Review the new delivery preview.')
           }}>
             <label>Approved preparation<select required name="preparation" value={preparationValue}
+              disabled={!compatible.length}
               onChange={event => setSelectedPreparation(event.target.value)}>
-              <option value="">Select a preparation</option>
-              {compatible.map(item => <option key={item.id} value={item.id}>{item.analysis?.title || 'Resume'} · v{item.approved_version}</option>)}
-              {preparationValue && !compatible.some(item => item.id === preparationValue) && <option value={preparationValue}>Selected preparation</option>}
+              <option value="">{approved.busy ? 'Loading preparations…' : 'Select a preparation'}</option>
+              {compatible.map(item => <option key={item.id} value={item.id}>{item.job_title} · v{item.approved_version}</option>)}
             </select></label>
             <label>Delivery channel<select value={channel} onChange={event => setChannel(event.target.value as 'manual' | 'gmail')}>
               <option value="manual">Manual portal</option><option value="gmail">Gmail</option></select></label>
             {channel === 'gmail' && <label className="span-two">Recruiter email<input type="email" required name="recipient"/></label>}
-            <div className="form-actions span-two"><button className="button primary" disabled={action.busy}>Create delivery preview</button></div>
+            <div className="form-actions span-two"><button className="button primary" disabled={action.busy || !preparationValue}>Create delivery preview</button></div>
           </form>
         </Panel>}
         {application.submitted_at && <Panel title="Recruitment outcome">
